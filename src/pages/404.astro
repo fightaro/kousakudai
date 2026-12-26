@@ -1,0 +1,25 @@
+---
+import Mat from '../layouts/Mat.astro';
+import { SITE } from '../site.config';
+import { url } from '../lib/works';
+---
+
+<Mat title="ページが見つかりません">
+  <main id="main">
+    <h1>ページが見つかりません</h1>
+    <p>作品の場所が変わったか、アドレスが違うようです。</p>
+    <p><a href={url()}>{SITE.name}で作品を見る</a></p>
+  </main>
+</Mat>
+
+<style>
+  main {
+    display: grid;
+    gap: 16px;
+    padding: calc(var(--u) * 5) var(--u);
+  }
+
+  h1 {
+    font-size: clamp(1.75rem, 5cqi, 3rem);
+  }
+</style>

@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="ja">
+<head><script data-isolate>
+(() => {
+  function storage() {
+    const data = new Map()
+    const methods = {
+      get length() { return data.size },
+      key(i) { return Array.from(data.keys())[i >>> 0] ?? null },
+      getItem(k) { return data.get(String(k)) ?? null },
+      setItem(k, v) { data.set(String(k), String(v)) },
+      removeItem(k) { data.delete(String(k)) },
+      clear() { data.clear() },
+      [Symbol.toStringTag]: 'Storage'
+    }
+    return new Proxy(Object.create(methods), {
+      get: (obj, k) => k in obj ? obj[k] : data.get(k),
+      set(_, k, v) { methods.setItem(k, v); return true },
+      deleteProperty(_, k) { return data.delete(k) || true },
+      has: (obj, k) => k in obj || data.has(k),
+      ownKeys: () => [...data.keys()],
+      getOwnPropertyDescriptor(_, k) {
+        if (data.has(k)) return { value: data.get(k), enumerable: true, configurable: true, writable: true }
+      }
+    })
+  }
+  try {
+    for (const key of ['localStorage', 'sessionStorage']) {
+      const value = storage()
+      Object.defineProperty(window, key, { value, configurable: false, writable: false })
+      if (window[key] !== value) throw Error(key)
+    }
+  } catch (error) {
+    window.stop()
+    document.open()
+    document.write('<p>保存領域を分離できないため展示を停止しました。</p>')
+    document.close()
+    throw error
+  }
+})()
+</script>
+<link rel="icon" href="data:,">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>和風 神経衰弱（トランプ52枚・数字一致ペア）2〜5人</title>
+  <style>
+    :root{
+      --bg1:#0b0f14; --bg2:#0d1a16;
+      --gold:#d6b35f; --red:#d14d47;
+      --shadow: 0 12px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; margin:0; }
+    body{
+      color: rgba(255,255,255,.92);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+      background:
+        radial-gradient(1200px 700px at 30% 20%, rgba(214,179,95,.16), transparent 60%),
+        radial-gradient(900px 600px at 80% 70%, rgba(42,127,98,.18), transparent 55%),
+        linear-gradient(160deg, var(--bg1), var(--bg2));
+      overflow-x:hidden;
+    }
+    body:before{
+      content:""; position:fixed; inset:0; pointer-events:none; opacity:.55; mix-blend-mode: overlay;
+      background:
+        radial-gradient(1px 1px at 15% 30%, rgba(255,255,255,.08), transparent 60%),
+        radial-gradient(1px 1px at 55% 60%, rgba(255,255,255,.07), transparent 60%),
+        radial-gradient(1px 1px at 80% 20%, rgba(255,255,255,.06), transparent 60%),
+        radial-gradient(1px 1px at 25% 85%, rgba(255,255,255,.06), transparent 60%),
+        radial-gradient(1px 1px at 70% 90%, rgba(255,255,255,.05), transparent 60%);
+    }
+
+    .wrap{ max-width: 1200px; margin:0 auto; padding: 22px 16px 40px; }
+    header{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; padding: 10px 4px 14px; }
+    .title{ display:flex; flex-direction:column; gap:6px; }
+    .title h1{ margin:0; font-size: 20px; letter-spacing:.08em; font-weight: 900; text-shadow: 0 10px 25px rgba(0,0,0,.35); }
+    .title .sub{ color: rgba(255,255,255,.78); font-size: 12px; letter-spacing:.06em; }
+
+    .panel{
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hud{ padding: 14px; display:grid; grid-template-columns: 1fr auto; gap: 12px; align-items:center; }
+    .players{ display:flex; flex-wrap: wrap; gap: 10px; align-items:center; }
+    .playerPill{
+      display:flex; align-items:center; gap: 10px;
+      padding: 10px 12px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.18);
+      min-width: 165px;
+    }
+    .playerPill.active{
+      border-color: rgba(214,179,95,.55);
+      background: linear-gradient(135deg, rgba(214,179,95,.18), rgba(0,0,0,.18));
+      box-shadow: 0 10px 25px rgba(214,179,95,.12);
+    }
+    .dot{ width:10px; height:10px; border-radius:50%; background: rgba(255,255,255,.45); box-shadow: 0 0 0 4px rgba(255,255,255,.07); }
+    .playerPill.active .dot{ background: var(--gold); box-shadow: 0 0 0 4px rgba(214,179,95,.15), 0 0 18px rgba(214,179,95,.25); }
+    .pname{ font-weight: 850; letter-spacing:.04em; font-size: 13px; }
+    .pscore{ margin-left:auto; font-weight: 950; font-variant-numeric: tabular-nums; letter-spacing:.04em; }
+    .pscore small{ opacity:.75; font-weight: 800; margin-right: 6px; }
+
+    .actions{ display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+    button{
+      border:none; color: rgba(255,255,255,.92);
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.12);
+      padding: 10px 12px; border-radius: 12px;
+      cursor:pointer; font-weight: 800; letter-spacing:.04em;
+      transition: transform .08s ease, background .2s ease, border-color .2s ease;
+      user-select:none;
+    }
+    button:hover{ background: rgba(255,255,255,.12); }
+    button:active{ transform: translateY(1px); }
+    button.primary{ background: linear-gradient(135deg, rgba(214,179,95,.22), rgba(214,179,95,.10)); border-color: rgba(214,179,95,.35); }
+    button.danger{ background: rgba(209,77,71,.16); border-color: rgba(209,77,71,.35); }
+
+    .boardWrap{ margin-top: 14px; padding: 14px; }
+    .statusRow{ display:flex; align-items:center; justify-content:space-between; gap: 10px; padding: 0 2px 10px; color: rgba(255,255,255,.86); font-size: 13px; letter-spacing:.04em; }
+    .statusRow b{ color: var(--gold); }
+
+    /* 52枚固定: 13×4 */
+    .grid{ display:grid; gap: 8px; justify-content:center; padding: 6px 2px 2px; }
+    .card{ width: 78px; height: 108px; perspective: 800px; }
+    .cardInner{
+      width:100%; height:100%; position:relative;
+      transform-style:preserve-3d;
+      transition: transform .35s cubic-bezier(.2,.8,.2,1);
+      border-radius: 14px;
+    }
+    .card.flipped .cardInner{ transform: rotateY(180deg); }
+    .card.matched{ opacity: .90; }
+    .face{
+      position:absolute; inset:0;
+      border-radius: 14px;
+      backface-visibility:hidden;
+      overflow:hidden;
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 10px 25px rgba(0,0,0,.25);
+    }
+
+    /* Back: 和×トランプ */
+    .back{
+      background:
+        radial-gradient(400px 220px at 30% 25%, rgba(214,179,95,.20), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.25)),
+        repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 6px, transparent 6px 12px),
+        rgba(13,18,28,.95);
+      display:flex; align-items:center; justify-content:center;
+    }
+    .crest{
+      width: 54px; height: 54px; border-radius: 999px;
+      border: 1px solid rgba(214,179,95,.55);
+      background: radial-gradient(circle at 30% 30%, rgba(214,179,95,.35), rgba(214,179,95,.12));
+      position:relative;
+      box-shadow: 0 0 22px rgba(214,179,95,.20);
+    }
+    .crest:before, .crest:after{
+      content:""; position:absolute; inset: 9px;
+      border-radius: 999px; border: 1px dashed rgba(214,179,95,.45);
+      opacity:.9;
+    }
+    .crest:after{ inset: 17px; border-style: solid; opacity:.65; }
+    .backLabel{
+      position:absolute; bottom: 8px; left: 10px;
+      font-size: 10px; letter-spacing: .14em;
+      color: rgba(255,255,255,.70);
+      text-shadow: 0 10px 20px rgba(0,0,0,.35);
+    }
+
+    /* Front: トランプ */
+    .front{
+      transform: rotateY(180deg);
+      background:
+        radial-gradient(180px 130px at 30% 25%, rgba(214,179,95,.14), transparent 65%),
+        radial-gradient(140px 120px at 80% 75%, rgba(42,127,98,.12), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.94), rgba(255,255,255,.80));
+      color: #12141a;
+      padding: 10px;
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+    }
+    .corner{
+      display:flex; flex-direction:column; gap:2px;
+      font-weight: 950; letter-spacing:.04em; line-height:1;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    .corner.bottom{ transform: rotate(180deg); align-self:flex-end; }
+    .pip{ display:grid; place-items:center; flex: 1; }
+    .bigSuit{ font-size: 40px; font-weight: 900; text-shadow: 0 10px 25px rgba(0,0,0,.10); }
+    .mini{ margin-top: 4px; font-size: 11px; font-weight: 850; letter-spacing:.08em; opacity:.72; text-align:center; }
+    .redSuit{ color: var(--red); }
+    .blackSuit{ color: #12141a; }
+
+    /* Modal */
+    .modal{ position:fixed; inset:0; display:none; place-items:center; padding: 18px; background: rgba(0,0,0,.55); z-index: 50; }
+    .modal.show{ display:grid; }
+    .modalCard{
+      width:min(760px, 100%);
+      padding: 18px;
+      border-radius: 22px;
+      background:
+        radial-gradient(900px 400px at 30% 10%, rgba(214,179,95,.20), transparent 55%),
+        linear-gradient(180deg, rgba(255,255,255,.07), rgba(0,0,0,.20)),
+        rgba(15,20,32,.92);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 18px 50px rgba(0,0,0,.45);
+      backdrop-filter: blur(12px);
+    }
+    .modalHeader{ display:flex; align-items:flex-start; justify-content:space-between; gap: 10px; margin-bottom: 10px; }
+    .modalHeader h2{ margin:0; font-size: 18px; letter-spacing:.08em; }
+    .modalHeader p{ margin: 6px 0 0; color: rgba(255,255,255,.78); font-size: 12px; line-height: 1.5; }
+    .field{ background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10); border-radius: 16px; padding: 12px; margin-top: 12px; }
+    .field label{ display:block; font-size: 12px; letter-spacing:.08em; color: rgba(255,255,255,.82); margin-bottom: 10px; font-weight: 850; }
+    .fieldRow{ display:flex; gap: 10px; flex-wrap:wrap; align-items:center; }
+    select, input[type="text"]{
+      appearance:none;
+      background: rgba(0,0,0,.18);
+      border: 1px solid rgba(255,255,255,.14);
+      color: rgba(255,255,255,.92);
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-weight: 800;
+      letter-spacing:.04em;
+      outline: none;
+      min-width: 160px;
+    }
+    input[type="checkbox"]{ width: 18px; height: 18px; accent-color: var(--gold); }
+    .names{ display:grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .names .nameField{ display:flex; flex-direction:column; gap: 6px; }
+    .names .nameField small{ color: rgba(255,255,255,.70); letter-spacing:.06em; }
+    .footerBtns{ margin-top: 14px; display:flex; gap: 10px; justify-content:flex-end; flex-wrap:wrap; }
+
+    .result{
+      margin-top: 10px; padding: 12px;
+      border-radius: 16px; border: 1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      display:none;
+    }
+    .result.show{ display:block; }
+    .result h3{ margin: 0 0 10px; font-size: 15px; letter-spacing:.08em; }
+    .rankBox{ display:flex; flex-direction:column; gap: 8px; }
+    .rankRow{
+      display:flex; align-items:center; justify-content:space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 14px;
+      background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10);
+      font-weight: 850; letter-spacing:.04em;
+    }
+    .rankRow b{ color: var(--gold); }
+    .rankRow .tag{ font-size: 12px; opacity:.78; font-weight: 800; }
+    .note{ color: rgba(255,255,255,.74); font-size: 12px; line-height: 1.6; margin-top: 8px; }
+
+    /* 画面幅でカード縮小（52枚が収まるように） */
+    @media (max-width: 980px){ .card{ width: 66px; height: 96px; } .bigSuit{ font-size: 34px; } }
+    @media (max-width: 760px){ .card{ width: 54px; height: 82px; } .bigSuit{ font-size: 28px; } .corner{ font-size: 12px; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">
+        <h1>和風 神経衰弱（トランプ52枚）</h1>
+        <div class="sub">数字（A〜K）が同じならペア成立（スート無視）／2〜5人ターン制</div>
+      </div>
+      <div class="actions">
+        <button id="btnSettings" class="primary">設定</button>
+        <button id="btnRestart" class="danger">最初から</button>
+      </div>
+    </header>
+
+    <section class="panel hud">
+      <div class="players" id="players"></div>
+      <div style="text-align:right;">
+        <div style="font-weight:900; letter-spacing:.06em;">
+          残りペア：<span id="remainPairs">--</span>
+        </div>
+        <div style="margin-top:6px; color:rgba(255,255,255,.78); font-size:12px;">
+          手数：<span id="moves">0</span> ／ ミス：<span id="miss">0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel boardWrap">
+      <div class="statusRow">
+        <div id="turnText">---</div>
+        <div id="hintText" style="color:rgba(255,255,255,.78);">カードを2枚めくってください</div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <!-- Settings Modal -->
+    <div class="modal" id="modal">
+      <div class="modalCard">
+        <div class="modalHeader">
+          <div>
+            <h2>設定</h2>
+            <p>プレイ人数を選んで開始（盤面は52枚固定：13×4）。当てたら続行、外したら交代。</p>
+          </div>
+          <button id="btnClose">閉じる</button>
+        </div>
+
+        <div class="field">
+          <label>プレイ人数</label>
+          <div class="fieldRow">
+            <select id="playerCount">
+              <option value="2">2人</option>
+              <option value="3">3人</option>
+              <option value="4">4人</option>
+              <option value="5">5人</option>
+            </select>
+            <span style="color:rgba(255,255,255,.72); font-size:12px;">ターン制</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>効果音</label>
+          <div class="fieldRow">
+            <input type="checkbox" id="soundOn" checked />
+            <span style="color:rgba(255,255,255,.82); font-weight:800;">ON</span>
+          </div>
+          <div class="note">ブラウザ制限により、最初の操作後に音が有効になります。</div>
+        </div>
+
+        <div class="field">
+          <label>プレイヤー名（2〜5人）</label>
+          <div class="names" id="nameFields"></div>
+        </div>
+
+        <div class="footerBtns">
+          <button id="btnApply" class="primary">この設定で開始</button>
+        </div>
+
+        <div class="result" id="result">
+          <h3>結果</h3>
+          <div class="rankBox" id="rank"></div>
+          <div class="note" id="resultNote"></div>
+          <div class="footerBtns" style="margin-top:12px;">
+            <button id="btnPlayAgain" class="primary">同じ設定で再戦</button>
+            <button id="btnBackToSettings">設定に戻る</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+(() => {
+  const $ = (sel) => document.querySelector(sel);
+  const el = (tag, cls) => { const e=document.createElement(tag); if(cls) e.className=cls; return e; };
+  const shuffle = (arr) => { for(let i=arr.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; };
+  const escapeHtml = (s)=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
+
+  // ---------- Sound ----------
+  let audioCtx=null;
+  let soundEnabled=true;
+  function ensureAudio(){
+    if(!soundEnabled) return;
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") audioCtx.resume();
+  }
+  function beep({type="sine", freq=440, dur=0.09, gain=0.06, sweep=0}){
+    if(!soundEnabled) return;
+    ensureAudio(); if(!audioCtx) return;
+    const t0=audioCtx.currentTime;
+    const o=audioCtx.createOscillator();
+    const g=audioCtx.createGain();
+    o.type=type;
+    o.frequency.setValueAtTime(freq,t0);
+    if(sweep) o.frequency.exponentialRampToValueAtTime(Math.max(1,freq+sweep),t0+dur);
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(gain,t0+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t0); o.stop(t0+dur+0.02);
+  }
+  const sFlip  = () => beep({type:"triangle", freq:520, dur:0.06, gain:0.05, sweep:-120});
+  const sMatch = () => { beep({type:"sine", freq:660, dur:0.08, gain:0.06, sweep:180}); setTimeout(()=>beep({type:"sine", freq:880, dur:0.10, gain:0.05, sweep:120}), 60); };
+  const sMiss  = () => beep({type:"sawtooth", freq:220, dur:0.10, gain:0.045, sweep:-80});
+  const sWin   = () => { beep({type:"sine", freq:523.25, dur:0.10, gain:0.06}); setTimeout(()=>beep({type:"sine", freq:659.25, dur:0.10, gain:0.06}), 120); setTimeout(()=>beep({type:"sine", freq:783.99, dur:0.14, gain:0.06}), 240); };
+
+  // ---------- Trump tokens (52) ----------
+  const SUITS = [
+    {s:"♠", name:"SPADE",  color:"black"},
+    {s:"♥", name:"HEART",  color:"red"},
+    {s:"♦", name:"DIAMOND",color:"red"},
+    {s:"♣", name:"CLUB",   color:"black"},
+  ];
+  const RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+  function buildAllTrumps(){
+    const t=[];
+    for(const suit of SUITS){
+      for(const r of RANKS){
+        t.push({ rank:r, suit:suit.s, suitName:suit.name, color:suit.color, id:`${r}-${suit.name}` });
+      }
+    }
+    return t;
+  }
+  const ALL_TRUMPS = buildAllTrumps();
+
+  // ---------- State ----------
+  const state = {
+    players: [],
+    current: 0,
+    moves: 0,
+    miss: 0,
+    lock: false,
+    firstPick: null,
+    secondPick: null,
+    cards: [],       // {tokenIndex, flipped, matched}
+    tokensUsed: [],  // 52 tokens
+    remainingPairs: 26,
+    cols: 13,
+    rows: 4
+  };
+
+  // ---------- Elements ----------
+  const gridEl = $("#grid");
+  const playersEl = $("#players");
+  const remainEl = $("#remainPairs");
+  const movesEl = $("#moves");
+  const missEl = $("#miss");
+  const turnTextEl = $("#turnText");
+  const hintTextEl = $("#hintText");
+
+  const modal = $("#modal");
+  const btnSettings = $("#btnSettings");
+  const btnRestart = $("#btnRestart");
+  const btnClose = $("#btnClose");
+  const btnApply = $("#btnApply");
+  const btnPlayAgain = $("#btnPlayAgain");
+  const btnBackToSettings = $("#btnBackToSettings");
+
+  const playerCountSel = $("#playerCount");
+  const soundOnChk = $("#soundOn");
+  const nameFieldsEl = $("#nameFields");
+
+  const resultBox = $("#result");
+  const rankEl = $("#rank");
+  const resultNoteEl = $("#resultNote");
+
+  function showModal(show){ modal.classList.toggle("show", show); }
+  function setHint(t){ hintTextEl.textContent = t; }
+
+  function makeNameFields(n){
+    nameFieldsEl.innerHTML = "";
+    for(let i=0;i<5;i++){
+      const wrap=el("div","nameField");
+      const label=el("small"); label.textContent=`プレイヤー${i+1}`;
+      const input=el("input");
+      input.type="text"; input.maxLength=10; input.value=`P${i+1}`;
+      input.disabled = (i>=n);
+      input.style.opacity = input.disabled ? ".55" : "1";
+      wrap.append(label,input);
+      nameFieldsEl.appendChild(wrap);
+    }
+  }
+  function readNames(n){
+    const inputs=[...nameFieldsEl.querySelectorAll("input")];
+    const names=[];
+    for(let i=0;i<n;i++){
+      const v=(inputs[i]?.value||`P${i+1}`).trim();
+      names.push(v? v : `P${i+1}`);
+    }
+    return names;
+  }
+
+  function renderPlayers(){
+    playersEl.innerHTML="";
+    state.players.forEach((p,i)=>{
+      const pill=el("div","playerPill"+(i===state.current?" active":""));
+      const dot=el("div","dot");
+      const name=el("div","pname"); name.textContent=p.name;
+      const score=el("div","pscore"); score.innerHTML=`<small>ペア</small>${p.score}`;
+      pill.append(dot,name,score);
+      playersEl.appendChild(pill);
+    });
+  }
+  function setStatus(){
+    remainEl.textContent = state.remainingPairs;
+    movesEl.textContent = state.moves;
+    missEl.textContent = state.miss;
+    const p=state.players[state.current];
+    turnTextEl.innerHTML = `手番：<b>${escapeHtml(p?.name ?? "-")}</b>`;
+  }
+
+  function gridLayout(){
+    gridEl.style.gridTemplateColumns = `repeat(${state.cols}, minmax(46px, 78px))`;
+    gridEl.style.gridTemplateRows = `repeat(${state.rows}, auto)`;
+  }
+
+  function cardFrontHTML(token){
+    const suitClass = token.color==="red" ? "redSuit" : "blackSuit";
+    return `
+      <div class="corner ${suitClass}">
+        <div>${escapeHtml(token.rank)}</div>
+        <div>${escapeHtml(token.suit)}</div>
+      </div>
+      <div class="pip ${suitClass}">
+        <div class="bigSuit">${escapeHtml(token.suit)}</div>
+        <div class="mini">${escapeHtml(token.suitName)}</div>
+      </div>
+      <div class="corner bottom ${suitClass}">
+        <div>${escapeHtml(token.rank)}</div>
+        <div>${escapeHtml(token.suit)}</div>
+      </div>
+    `;
+  }
+
+  function renderBoard(){
+    gridEl.innerHTML="";
+    state.cards.forEach((c,idx)=>{
+      const token=state.tokensUsed[c.tokenIndex];
+
+      const card=el("div","card"+(c.flipped?" flipped":"")+(c.matched?" matched":""));
+      card.tabIndex=0;
+      card.setAttribute("role","button");
+      card.dataset.index=String(idx);
+
+      const inner=el("div","cardInner");
+
+      const back=el("div","face back");
+      const crest=el("div","crest");
+      const label=el("div","backLabel"); label.textContent="TRUMP";
+      back.append(crest,label);
+
+      const front=el("div","face front");
+      front.innerHTML = cardFrontHTML(token);
+
+      inner.append(back,front);
+      card.appendChild(inner);
+
+      card.addEventListener("click", onCardPick);
+      card.addEventListener("keydown",(e)=>{
+        if(e.key==="Enter"||e.key===" "){ e.preventDefault(); onCardPick({currentTarget: card}); }
+      });
+
+      gridEl.appendChild(card);
+    });
+  }
+
+  function updateCardDom(idx){
+    const cardEl=gridEl.querySelector(`.card[data-index="${idx}"]`);
+    if(!cardEl) return;
+    const c=state.cards[idx];
+    cardEl.classList.toggle("flipped", !!c.flipped);
+    cardEl.classList.toggle("matched", !!c.matched);
+  }
+
+  function hideResult(){ resultBox.classList.remove("show"); }
+
+  // 52枚すべて使う（tokensUsed = ALL_TRUMPS、cardsは52枚）
+  function setupDeck52(){
+    state.tokensUsed = [...ALL_TRUMPS];           // 52
+    const order = shuffle([...Array(52).keys()]); // 0..51 shuffled
+    state.cards = order.map((tokenIndex)=>({ tokenIndex, flipped:false, matched:false }));
+    state.remainingPairs = 26; // 52/2
+  }
+
+  function applySettings({playerCount, names, soundOn}){
+    soundEnabled = !!soundOn;
+    soundOnChk.checked = soundEnabled;
+
+    state.players = names.slice(0,playerCount).map(n=>({name:n, score:0}));
+    state.current = 0;
+    state.moves = 0;
+    state.miss = 0;
+    state.lock = false;
+    state.firstPick = null;
+    state.secondPick = null;
+
+    setupDeck52();
+
+    renderPlayers();
+    setStatus();
+    gridLayout();
+    renderBoard();
+    setHint("カードを2枚めくってください");
+    hideResult();
+  }
+
+  function nextPlayer(){ state.current = (state.current + 1) % state.players.length; }
+
+  // ---------- Matching rule: rank一致でペア ----------
+  function isRankMatch(aIdx, bIdx){
+    const aToken = state.tokensUsed[state.cards[aIdx].tokenIndex];
+    const bToken = state.tokensUsed[state.cards[bIdx].tokenIndex];
+    return aToken.rank === bToken.rank;
+  }
+
+  function onCardPick(e){
+    if(state.lock) return;
+    ensureAudio();
+
+    const cardEl = e.currentTarget;
+    const idx = Number(cardEl.dataset.index);
+    const c = state.cards[idx];
+    if(!c || c.matched || c.flipped) return;
+
+    c.flipped = true;
+    sFlip();
+    updateCardDom(idx);
+
+    if(!state.firstPick){
+      state.firstPick = { idx };
+      setHint("もう1枚めくってください");
+      return;
+    }
+
+    state.secondPick = { idx };
+    state.lock = true;
+    state.moves++;
+
+    const a = state.firstPick.idx;
+    const b = state.secondPick.idx;
+
+    if(isRankMatch(a,b)){
+      state.cards[a].matched = true;
+      state.cards[b].matched = true;
+      state.remainingPairs--;
+      state.players[state.current].score++;
+      sMatch();
+
+      state.firstPick = null;
+      state.secondPick = null;
+      state.lock = false;
+
+      renderPlayers();
+      setStatus();
+      setHint("正解！もう一度どうぞ");
+      if(state.remainingPairs === 0) endGame();
+      return;
+    }
+
+    state.miss++;
+    sMiss();
+    setStatus();
+    setHint("はずれ… 次の人へ");
+
+    setTimeout(()=>{
+      state.cards[a].flipped = false;
+      state.cards[b].flipped = false;
+      updateCardDom(a);
+      updateCardDom(b);
+
+      state.firstPick = null;
+      state.secondPick = null;
+      state.lock = false;
+
+      nextPlayer();
+      renderPlayers();
+      setStatus();
+      setHint("カードを2枚めくってください");
+    }, 780);
+  }
+
+  // ---------- Result ----------
+  function showResult(){
+    const scores = state.players.map((p,i)=>({ ...p, i })).sort((a,b)=>b.score-a.score);
+    const top = scores[0].score;
+    const winners = scores.filter(s=>s.score===top);
+
+    rankEl.innerHTML="";
+    scores.forEach((s,idx)=>{
+      const row=el("div","rankRow");
+      const left=el("div");
+      left.innerHTML = `<b>#${idx+1}</b> <span class="tag">${escapeHtml(s.name)}</span>`;
+      const right=el("div"); right.textContent = `ペア ${s.score}`;
+      row.append(left,right);
+      rankEl.appendChild(row);
+    });
+
+    resultNoteEl.textContent =
+      winners.length===1
+        ? `勝者：${winners[0].name}（ペア ${top}）／手数 ${state.moves}・ミス ${state.miss}`
+        : `引き分け：${winners.map(w=>w.name).join(" / ")}（ペア ${top}）／手数 ${state.moves}・ミス ${state.miss}`;
+
+    resultBox.classList.add("show");
+  }
+
+  function endGame(){
+    sWin();
+    showResult();
+    showModal(true);
+  }
+
+  // ---------- Controls ----------
+  btnSettings.addEventListener("click", ()=>{ resultBox.classList.remove("show"); showModal(true); });
+  btnClose.addEventListener("click", ()=>showModal(false));
+  modal.addEventListener("click",(e)=>{ if(e.target===modal) showModal(false); });
+
+  btnRestart.addEventListener("click", ()=>{
+    applySettings({
+      playerCount: state.players.length,
+      names: state.players.map(p=>p.name),
+      soundOn: soundEnabled
+    });
+  });
+
+  soundOnChk.addEventListener("change", ()=>{ soundEnabled = soundOnChk.checked; if(soundEnabled) ensureAudio(); });
+
+  playerCountSel.addEventListener("change", ()=> makeNameFields(Number(playerCountSel.value)));
+
+  btnApply.addEventListener("click", ()=>{
+    const n = Number(playerCountSel.value);
+    const names = readNames(n);
+    const soundOn = soundOnChk.checked;
+    applySettings({ playerCount:n, names, soundOn });
+    showModal(false);
+  });
+
+  btnPlayAgain.addEventListener("click", ()=>{
+    applySettings({
+      playerCount: state.players.length,
+      names: state.players.map(p=>p.name),
+      soundOn: soundEnabled
+    });
+    showModal(false);
+  });
+
+  btnBackToSettings.addEventListener("click", ()=>{ resultBox.classList.remove("show"); });
+
+  // ---------- Init ----------
+  function init(){
+    playerCountSel.value = "2";
+    soundOnChk.checked = true;
+    soundEnabled = true;
+    makeNameFields(2);
+    applySettings({ playerCount:2, names:["P1","P2"], soundOn:true });
+    showModal(true);
+  }
+  init();
+})();
+</script>
+</body>
+</html>

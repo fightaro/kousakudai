@@ -1,0 +1,180 @@
+---
+import { Image } from 'astro:assets';
+
+interface Props {
+  title: string;
+  src: string;
+  frame: 'desktop' | 'tablet' | 'phone';
+  poster: ImageMetadata;
+  posterAlt: string;
+  note?: string;
+  /** 狭い画面で描く幅。なければ全体を縮める */
+  phoneWidth?: number;
+}
+const { title, src, frame, poster, posterAlt, note, phoneWidth } = Astro.props;
+const [width, height] = { desktop: [1280, 800], tablet: [1024, 768], phone: [390, 780] }[frame];
+---
+<demo-stage data-width={width} data-height={height} data-title={title} data-phone-width={phoneWidth}
+  style={`--w: ${width}; --h: ${height}`}>
+  <div class="screen">
+    <Image src={poster} alt={posterAlt} loading="eager"
+      widths={[480, 800, 1200, 1600]} sizes="(min-width: 1360px) 1270px, 94vw" />
+    <button type="button" class="start" hidden>動かす</button>
+  </div>
+  <div class="controls">
+    <span role="status"></span>
+    <button type="button" class="reset" hidden>最初から</button>
+    <button type="button" class="expand" hidden>大きく表示</button>
+    <a href={src} target="_blank" rel="noopener noreferrer">別のタブで開く ↗</a>
+  </div>
+</demo-stage>
+{note && <p class="note">{note}</p>}
+
+<script>
+  class DemoStage extends HTMLElement {
+    connectedCallback() {
+      const screen = this.querySelector<HTMLElement>('.screen')!;
+      const start = this.querySelector<HTMLButtonElement>('.start')!;
+      const reset = this.querySelector<HTMLButtonElement>('.reset')!;
+      const expand = this.querySelector<HTMLButtonElement>('.expand')!;
+      const status = this.querySelector<HTMLElement>('[role=status]')!;
+      const link = this.querySelector('a')!;
+      const width = Number(this.dataset.width);
+      const height = Number(this.dataset.height);
+      const phoneWidth = Number(this.dataset.phoneWidth ?? 0);
+      let timer: number;
+      let canExpand = document.fullscreenEnabled && typeof this.requestFullscreen === 'function';
+      const fit = () => {
+        const frame = screen.querySelector('iframe');
+        if (!frame) return;
+        const narrow = phoneWidth > 0 && this.clientWidth < 640;
+        this.toggleAttribute('data-narrow', narrow);
+        const w = narrow ? Math.max(phoneWidth, screen.clientWidth) : width;
+        const scale = narrow ? screen.clientWidth / w : Math.min(screen.clientWidth / width, screen.clientHeight / height);
+        frame.width = String(w);
+        frame.height = String(narrow ? Math.round(screen.clientHeight / scale) : height);
+        frame.style.transform = `translate(-50%, -50%) scale(${scale})`;
+      };
+      const observer = new ResizeObserver(fit);
+      observer.observe(screen);
+      const launch = () => {
+        clearTimeout(timer);
+        const frame = document.createElement('iframe');
+        frame.title = this.dataset.title!;
+        frame.allow = 'fullscreen; autoplay; gamepad';
+        // 記録の入力（forms）、確認の窓（modals）、書き出し（downloads）を使う作品がある。親ページの移動だけは許さない。
+        frame.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-forms', 'allow-modals', 'allow-downloads');
+        frame.src = link.href;
+        const fail = () => {
+          if (!screen.contains(frame)) return;
+          clearTimeout(timer);
+          frame.remove();
+          status.textContent = '作品を読み込めませんでした。「最初から」で再試行するか、別のタブで開いてください。';
+          reset.focus({ preventScroll: true });
+        };
+        frame.onerror = fail;
+        let done = false;
+        const ready = () => {
+          if (done || !screen.contains(frame)) return;
+          const doc = frame.contentDocument;
+          if (!doc) return fail();
+          const navigation = frame.contentWindow?.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+          if (doc.URL === 'about:blank' || (navigation?.responseStatus ?? 0) >= 400 ||
+              !doc.body?.innerHTML.trim()) return fail();
+          done = true;
+          clearTimeout(timer);
+          status.textContent = '';
+          // ゲームのキー操作で親ページが動かないようにする。縦に長い作品では、ふつうのスクロールを残す。
+          doc.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && document.fullscreenElement === this) {
+              void document.exitFullscreen();
+            } else if (event.key === 'Escape' && !doc.fullscreenElement) {
+              reset.focus();
+            }
+            const page = doc.scrollingElement;
+            const scrolls = !!page && page.scrollHeight > page.clientHeight + 1;
+            if (!scrolls && event.target === doc.body && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(event.key)) {
+              event.preventDefault();
+            }
+          });
+        };
+        frame.onload = ready;
+        status.textContent = '読み込み中…';
+        start.hidden = true;
+        this.dataset.running = '';
+        reset.hidden = false;
+        expand.hidden = !canExpand;
+        screen.querySelector('iframe')?.remove();
+        screen.append(frame);
+        fit();
+        frame.focus({ preventScroll: true });
+        // フォントなどが遅いだけで中身が出ている作品は、止めずに使わせる
+        timer = window.setTimeout(() => {
+          if (frame.contentDocument?.readyState === 'interactive') ready();
+          else fail();
+        }, 30000);
+      };
+      start.hidden = false;
+      start.onclick = reset.onclick = launch;
+      expand.onclick = async () => {
+        try {
+          if (document.fullscreenElement === this) await document.exitFullscreen();
+          else await this.requestFullscreen();
+          screen.querySelector('iframe')?.focus();
+        } catch {
+          if (!document.fullscreenElement) {
+            canExpand = false;
+            expand.hidden = true;
+            link.focus({ preventScroll: true });
+          }
+          status.textContent = '表示を切り替えられません。別のタブで開いてください。';
+        }
+      };
+      this.onfullscreenchange = () => {
+        expand.textContent = document.fullscreenElement === this ? '元の大きさに戻す' : '大きく表示';
+        fit();
+      };
+      this.cleanup = () => { observer.disconnect(); clearTimeout(timer); };
+    }
+    cleanup = () => {};
+    disconnectedCallback() { this.cleanup(); }
+  }
+  customElements.define('demo-stage', DemoStage);
+</script>
+
+<style>
+  demo-stage { display: block; background: var(--paper-2); color: var(--ink); font-family: var(--sans); }
+  .screen {
+    /* 動かす前は表紙の形（16:10）、動かしたら作品の形。どちらも画面の高さに収まる幅まで */
+    --rw: 16; --rh: 10; --limit: 1280px;
+    position: relative; overflow: hidden; aspect-ratio: var(--rw) / var(--rh);
+    width: min(100%, var(--limit), max(280px, (100svh - 84px) * var(--rw) / var(--rh)));
+    margin: auto; background: var(--ink);
+  }
+  demo-stage[data-running] .screen { --rw: var(--w); --rh: var(--h); --limit: calc(var(--w) * 1px); }
+  demo-stage[data-running] img { visibility: hidden; }
+  demo-stage[data-running][data-narrow] .screen { width: 100%; height: min(78svh, 760px); aspect-ratio: auto; }
+  img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .screen :global(iframe), .start {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  }
+  .screen :global(iframe) {
+    border: 0; max-width: none; transform-origin: center; background: var(--paper);
+  }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; }
+  [role=status] { margin-right: auto; }
+  button, a {
+    display: inline-flex; align-items: center; justify-content: center;
+    box-sizing: border-box; min-height: 44px; padding: 8px 14px; font: inherit;
+    border: 1px solid var(--ink); border-radius: 0; color: var(--ink);
+    background: var(--paper); cursor: pointer;
+  }
+  button[hidden] { display: none; }
+  .start { background: var(--blade); padding: 14px 32px; font-weight: 700; box-shadow: var(--cast); }
+  :is(button, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 7px var(--paper); }
+  .screen:focus-within { outline: 3px solid var(--blade); outline-offset: -3px; }
+  demo-stage:fullscreen { display: flex; flex-direction: column; background: var(--ink); }
+  demo-stage:fullscreen .screen { flex: 1; min-height: 0; height: auto; width: 100%; aspect-ratio: auto; }
+  .controls { background: var(--paper-2); }
+  .note { padding: 12px var(--u) 0; }
+</style>

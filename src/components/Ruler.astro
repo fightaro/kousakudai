@@ -1,0 +1,251 @@
+---
+import type { Work } from '../lib/works';
+
+/** ステンレス定規の年表。最初の作品の月から最後の作品の月までを1本に並べる。 */
+interface Props {
+  works: Work[];
+}
+
+const { works } = Astro.props;
+const index = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+const all = works.map((w) => index(w.data.date));
+const first = Math.min(...all);
+const last = Math.max(...all);
+const months = Array.from({ length: last - first + 1 }, (_, i) => {
+  const at = first + i;
+  return {
+    year: Math.floor(at / 12),
+    month: (at % 12) + 1,
+    showYear: i === 0 || at % 12 === 0,
+    works: works.filter((w) => index(w.data.date) === at),
+  };
+});
+/** 月が増えて狭くなったら、作品名は出さず印だけにする */
+const dense = months.length > 16;
+/** 印を積めるのは4つまで。それより多い月は数で書く */
+const STACK = 4;
+/** 「そらいろ｜クラフト」のように、ひらがなからカタカナへ変わる所を折り返しの候補にする */
+const words = (title: string) => title.split(/(?<=\p{Script=Hiragana})(?=\p{Script=Katakana})/u);
+---
+
+<nav class:list={['ruler', { dense }]} aria-label="作った月から探す" style={`--months:${months.length}`}>
+  <ol>
+    {
+      months.map((m) => {
+        const Tick = m.works[0] ? 'a' : 'span';
+        const link = m.works[0] && {
+          href: `#${m.works[0].id}`,
+          'aria-label': `${m.year}年${m.month}月の${m.works.length}作品へ`,
+        };
+        return (
+          <li>
+            <Tick class="tick" {...link}>
+              {m.showYear && <span class="year">{m.year}</span>}
+              <span class="month">
+                {m.month}
+                <span class="vh">月</span>
+              </span>
+              <span class="marks" aria-hidden="true">
+                {m.works.length > STACK ? <b>{m.works.length}</b> : m.works.map(() => <i />)}
+              </span>
+            </Tick>
+            {m.works.length > 0 && (
+              <ul>
+                {m.works.map((w) => (
+                  <li>
+                    <a href={`#${w.id}`}>{words(w.data.title).map((t, i) => (i ? <><wbr />{t}</> : t))}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })
+    }
+  </ol>
+</nav>
+
+<script>
+  // 長い年表は、いちばん新しい月から見せる
+  for (const ruler of document.querySelectorAll('.ruler.dense')) ruler.scrollLeft = ruler.scrollWidth;
+</script>
+
+<style>
+  .ruler > ol {
+    --h: calc(var(--u) * 3);
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--months), minmax(0, 1fr));
+  }
+
+  /* 何年分にもなったら、目盛りを潰さず横に送る */
+  .dense {
+    overflow-x: auto;
+    padding-bottom: 16px;
+  }
+
+  .dense > ol {
+    grid-template-columns: repeat(var(--months), minmax(26px, 1fr));
+    min-width: max-content;
+  }
+
+  a.tick {
+    text-decoration: none;
+  }
+
+  a.tick:hover .month {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+
+  a.tick:focus-visible {
+    outline-color: var(--ink);
+    outline-offset: -3px;
+  }
+
+  /* 定規の地は1枚で敷く。月ごとに塗ると継ぎ目が見える */
+  .ruler > ol::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--h);
+    background: var(--steel);
+    box-shadow: var(--cast);
+  }
+
+  .tick {
+    display: block;
+    position: relative;
+    height: var(--h);
+    color: var(--ink);
+    /* 上辺の細かい目盛り。1か月を4つに割る */
+    background:
+      linear-gradient(var(--steel-line), var(--steel-line)) 0 0 / 1px 62% no-repeat,
+      repeating-linear-gradient(to right, var(--steel-line) 0 1px, transparent 1px 25%) 0 0 / 100% 22% no-repeat;
+  }
+
+  .month,
+  .year {
+    position: absolute;
+    left: 6px;
+    font-family: var(--scale);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .month {
+    bottom: 8px;
+    font-size: 1.375rem;
+    font-weight: 600;
+  }
+
+  .year {
+    top: calc(22% + 6px);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .marks {
+    position: absolute;
+    right: 6px;
+    bottom: 8px;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+
+  .marks i {
+    width: 14px;
+    height: 7px;
+    background: var(--blade);
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+
+  .marks b {
+    padding: 2px 4px;
+    background: var(--blade);
+    box-shadow: inset 0 0 0 1px var(--ink);
+    font: 600 0.8125rem/1 var(--scale);
+  }
+
+  .dense .month,
+  .dense .year {
+    left: 4px;
+    white-space: nowrap;
+  }
+
+  .dense .month {
+    font-size: 0.9375rem;
+  }
+
+  .dense .year {
+    font-size: 0.6875rem;
+  }
+
+  .dense .marks {
+    right: auto;
+    left: 5px;
+    bottom: 34px;
+  }
+
+  .dense .tick {
+    height: max(var(--h), 92px);
+  }
+
+  .dense > ol::before {
+    height: max(var(--h), 92px);
+  }
+
+  .ruler ul {
+    display: none;
+  }
+
+  /* 1か月の幅に6文字入るようになってから、名前を出す */
+  @container desk (min-width: 1160px) {
+    .ruler:not(.dense) ul {
+      display: grid;
+      padding: 8px 4px 0 6px;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+
+    .ruler ul a {
+      display: block;
+      word-break: keep-all;
+      padding: 4px 0;
+      text-decoration-color: var(--mat-soft);
+    }
+
+    .ruler ul a:hover {
+      text-decoration-color: var(--blade);
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  @container desk (max-width: 639px) {
+    .month {
+      left: 3px;
+      font-size: 0.9375rem;
+    }
+
+    .year {
+      left: 3px;
+      font-size: 0.6875rem;
+    }
+
+    .marks {
+      right: auto;
+      left: 4px;
+      bottom: 26px;
+    }
+
+    .marks i {
+      width: 11px;
+      height: 5px;
+    }
+
+    .ruler > ol {
+      --h: calc(var(--u) * 4);
+    }
+  }
+</style>

@@ -1,0 +1,260 @@
+---
+import Mat from '../layouts/Mat.astro';
+import Ruler from '../components/Ruler.astro';
+import WorkCard from '../components/WorkCard.astro';
+import { KINDS, SITE, type Kind } from '../site.config';
+import { getWorks, ym } from '../lib/works';
+
+const works = await getWorks();
+const kinds = (Object.keys(KINDS) as Kind[])
+  .map((key) => ({ key, ...KINDS[key], count: works.filter((w) => w.data.kind === key).length }))
+  .filter((k) => k.count > 0);
+const demos = works.filter((w) => w.data.demo).length;
+const span = works.length ? `${ym(works[works.length - 1]!.data.date)}から${ym(works[0]!.data.date)}まで` : '';
+
+let big = 0;
+const cards = works.map((work, i) => ({ work, eager: i < 3, flip: work.data.featured && big++ % 2 === 1 }));
+---
+
+<Mat>
+  <header>
+    <svg class="angles" viewBox="0 0 144 144" aria-hidden="true">
+      <path d="M0 144 144 0M0 144 83.1 0"></path>
+      <text x="112" y="58">45°</text>
+      <text x="38" y="40">60°</text>
+    </svg>
+    <h1>{SITE.name}</h1>
+    <div class="lead">
+      <p>{SITE.tagline}</p>
+      {works.length > 0 && <p class="count">{span}の{works.length}作品。{demos}作品が動きます。</p>}
+    </div>
+  </header>
+
+  {works.length > 0 && <Ruler works={works} />}
+
+  <main id="main">
+    {
+      works.length === 0 ? (
+        <p class="empty">まだ作品がありません。npm run new で最初のひとつを置いてください。</p>
+      ) : (
+        <>
+          <div class="filter" role="group" aria-label="作品をしぼる" hidden>
+            <button type="button" data-filter="" aria-pressed="true">
+              すべて <span>{works.length}</span>
+            </button>
+            {kinds.map((k) => (
+              <button type="button" data-filter={k.key} aria-pressed="false">
+                {k.label}
+                <small>{k.note}</small> <span>{k.count}</span>
+              </button>
+            ))}
+          </div>
+          <p class="vh" id="result" aria-live="polite" />
+          <ul class="works">
+            {cards.map((c) => (
+              <WorkCard {...c} />
+            ))}
+          </ul>
+        </>
+      )
+    }
+  </main>
+</Mat>
+
+<script>
+  const group = document.querySelector<HTMLElement>('.filter');
+  const result = document.querySelector<HTMLElement>('#result');
+  const cards = [...document.querySelectorAll<HTMLElement>('.card')];
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+
+  function show(kind: string, announce = false) {
+    const known = buttons.some((b) => b.dataset.filter === kind) ? kind : '';
+    let count = 0;
+    for (const card of cards) {
+      card.hidden = known !== '' && card.dataset.kind !== known;
+      if (!card.hidden) count++;
+    }
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.filter === known));
+    if (announce && result) result.textContent = `${count}作品を表示しています`;
+  }
+
+  /** URLのとおりに表示する。年表やリンクで指した作品は、しぼり込みより優先して必ず見せる。 */
+  function sync(announce = false) {
+    const kind = new URLSearchParams(location.search).get('kind') ?? '';
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    show(target?.matches('.card') && target.dataset.kind !== kind ? '' : kind, announce);
+    return target;
+  }
+
+  if (group) {
+    group.hidden = false;
+    const target = sync();
+    if (location.search && target?.matches('.card')) target.scrollIntoView();
+
+    group.addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('[data-filter]');
+      if (!button) return;
+      const kind = button.dataset.filter ?? '';
+      const next = new URL(location.href);
+      if (kind) next.searchParams.set('kind', kind);
+      else next.searchParams.delete('kind');
+      next.hash = '';
+      if (next.href !== location.href) history.pushState(null, '', next);
+      sync(true);
+    });
+
+    addEventListener('popstate', () => sync());
+
+    // 移動先がしぼり込みで隠れていたら、ブラウザが移動する前に出しておく
+    document.querySelector('.ruler')?.addEventListener('click', (e) => {
+      const id = decodeURIComponent((e.target as Element).closest('a')?.hash.slice(1) ?? '');
+      if (id && document.getElementById(id)?.hidden) show('');
+    });
+  }
+</script>
+
+<style>
+  header {
+    position: relative;
+    display: grid;
+    gap: calc(var(--u) * 1);
+    padding: calc(var(--u) * 3) var(--u) calc(var(--u) * 2);
+  }
+
+  h1 {
+    font-size: clamp(3.75rem, 13cqi, 9.5rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.02em;
+  }
+
+  .lead {
+    max-width: 25em;
+  }
+
+  .count {
+    margin-top: 0.5em;
+    font-size: 0.9375rem;
+    color: var(--mat-soft);
+  }
+
+  .angles {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: calc(var(--u) * 6);
+    width: auto;
+    fill: none;
+    stroke: var(--mat-soft);
+    stroke-opacity: 0.55;
+  }
+
+  .angles text {
+    font: 500 13px var(--scale);
+    fill: var(--mat-soft);
+    stroke: none;
+  }
+
+  @container desk (min-width: 640px) {
+    header {
+      padding-block: calc(var(--u) * 4) calc(var(--u) * 3);
+    }
+  }
+
+  @container desk (min-width: 1000px) {
+    header {
+      grid-template-columns: calc(var(--u) * 23) 1fr;
+      align-items: end;
+      gap: calc(var(--u) * 1);
+      padding-block: calc(var(--u) * 5) calc(var(--u) * 3);
+    }
+
+    .angles {
+      display: block;
+    }
+  }
+
+  main {
+    padding-top: calc(var(--u) * 2);
+  }
+
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 var(--u) calc(var(--u) * 1);
+  }
+
+  .filter[hidden] {
+    display: none;
+  }
+
+  .filter button {
+    min-height: 44px;
+    padding: 6px 16px;
+    border: 1px solid var(--mat-soft);
+    background: var(--mat);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .filter button:hover {
+    background: var(--mat-deep);
+  }
+
+  .filter button[aria-pressed='true'] {
+    border-color: var(--paper);
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .filter small {
+    margin-left: 0.3em;
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  @container desk (max-width: 639px) {
+    .filter {
+      gap: 6px;
+    }
+
+    .filter button {
+      padding: 6px 10px;
+    }
+
+    .filter small {
+      display: none;
+    }
+  }
+
+  .filter span {
+    margin-left: 0.2em;
+    font: 600 1.0625rem/1 var(--scale);
+  }
+
+  .works {
+    display: grid;
+    grid-template-columns: calc(var(--u) * 15);
+    grid-auto-flow: dense;
+    gap: var(--u);
+  }
+
+  @container desk (min-width: 640px) {
+    .works {
+      grid-template-columns: repeat(2, calc(var(--u) * 15));
+    }
+  }
+
+  @container desk (min-width: 1000px) {
+    .works {
+      grid-template-columns: repeat(3, calc(var(--u) * 15));
+    }
+  }
+
+  .empty {
+    padding: calc(var(--u) * 2) var(--u);
+  }
+</style>

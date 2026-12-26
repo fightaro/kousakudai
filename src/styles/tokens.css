@@ -1,0 +1,22 @@
+/* 工作台：カッティングマットの上に、紙に刷った作品を並べる。
+   マットの1目盛り = --u。作品も余白もこの目盛りに合わせて置く。 */
+:root {
+  color-scheme: light;
+  --mat: #0e5a4b;
+  --mat-deep: #0a473c;
+  --mat-line: #dff5ea;      /* マットに印刷された線と文字 */
+  --mat-soft: #a9d3c3;      /* マット上の控えめな文字 */
+  --paper: #fbfcfa;
+  --paper-2: #e9efec;
+  --ink: #10231e;
+  --ink-soft: #4a5f58;
+  --blade: #ffd21f;         /* カッターの黄色。動かせる印と主要な操作だけに使う */
+  --steel: #ccd5d3;         /* ステンレス定規 */
+  --steel-line: #5d6b67;
+
+  --sans: 'LINE Seed JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --scale: 'Barlow Condensed', 'Avenir Next Condensed', 'Arial Narrow', sans-serif; /* 目盛り・日付 */
+
+  --u: 24px;
+  --cast: 0 1px 1px rgb(4 30 24 / 0.35), 0 6px 14px rgb(4 30 24 / 0.28); /* 紙がマットに落とす影 */
+}

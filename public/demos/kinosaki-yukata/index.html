@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head><script data-isolate>
+(() => {
+  function storage() {
+    const data = new Map()
+    const methods = {
+      get length() { return data.size },
+      key(i) { return Array.from(data.keys())[i >>> 0] ?? null },
+      getItem(k) { return data.get(String(k)) ?? null },
+      setItem(k, v) { data.set(String(k), String(v)) },
+      removeItem(k) { data.delete(String(k)) },
+      clear() { data.clear() },
+      [Symbol.toStringTag]: 'Storage'
+    }
+    return new Proxy(Object.create(methods), {
+      get: (obj, k) => k in obj ? obj[k] : data.get(k),
+      set(_, k, v) { methods.setItem(k, v); return true },
+      deleteProperty(_, k) { return data.delete(k) || true },
+      has: (obj, k) => k in obj || data.has(k),
+      ownKeys: () => [...data.keys()],
+      getOwnPropertyDescriptor(_, k) {
+        if (data.has(k)) return { value: data.get(k), enumerable: true, configurable: true, writable: true }
+      }
+    })
+  }
+  try {
+    for (const key of ['localStorage', 'sessionStorage']) {
+      const value = storage()
+      Object.defineProperty(window, key, { value, configurable: false, writable: false })
+      if (window[key] !== value) throw Error(key)
+    }
+  } catch (error) {
+    window.stop()
+    document.open()
+    document.write('<p>保存領域を分離できないため展示を停止しました。</p>')
+    document.close()
+    throw error
+  }
+})()
+</script>
+<link rel="icon" href="data:,"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173e3a"><meta name="description" content="城崎温泉の小さな射的屋で、家族そろって景品勝負。狙って、撃って、思い出を持ち帰ろう。"><title>城崎ゆかた旅｜湯けむりの町を、自由に。</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="world.css"></head>
+<body class="world-mode">
+<header class="topbar"><a class="brand" href="./" aria-label="城崎ゆかた旅 ホーム"><span class="brand-mark">♨</span><span>城崎ゆかた旅<small>KINOSAKI YUKATA JOURNEY</small></span></a><div class="header-right"><span class="location"><i></i> 兵庫・城崎温泉</span><button class="icon-btn" id="sound" aria-label="効果音をオンにする" title="効果音">♪<span class="sound-status">OFF</span></button><button class="help-btn" id="help">遊び方 <span>↗</span></button></div></header>
+<section id="town" aria-label="自由に歩ける城崎温泉の町">
+<div class="world-heading"><div><p class="eyebrow">KINOSAKI · A LITTLE OPEN WORLD</p><h1>湯けむりの向こうへ。</h1><p>行き先も、寄り道も、気の向くまま。</p></div><div class="world-actions"><button id="world-party">家族を選ぶ <span>↗</span></button><button id="world-journal">旅のしおり <span>▤</span></button><button id="world-map-button">町の地図 <span>⌘</span></button></div></div>
+<div class="world-frame"><canvas id="world-canvas" tabindex="0" role="application" aria-label="温泉街。WASDまたは矢印キーで移動。近くの場所でEキーまたは画面下の立ち寄るボタン。Shiftで小走り。"></canvas>
+<div class="world-location"><span class="live-dot"></span><div><strong id="world-area">柳の川沿い</strong><small>城崎温泉 / 浴衣で、ひとめぐり</small></div></div>
+<div class="world-time"><span>◐</span><div>夕暮れの温泉街<small>時間制限なし・自由に散策</small></div></div>
+<div class="world-objective"><span>♨</span><div><b>三つの湯を、訪ねてみよう。</b><small id="world-stamps">湯めぐりの印　○ ○ ○</small></div></div>
+<div class="world-notice" id="world-notice" aria-live="polite"></div>
+<button id="world-waypoint" class="world-waypoint hidden" title="目的地へ道案内に沿って歩く"></button>
+<div class="world-bottom"><div class="explorer-badge"><span id="world-avatar"></span><div><small>いま歩いているのは</small><strong id="world-name">お父さん</strong></div></div><div class="world-key-hint"><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> 歩く <span>Shift 小走り · E 立ち寄る</span><small>クリックした場所へも歩けます</small></div><button id="world-interact" disabled><span>E</span><b>近づくと、立ち寄れます</b></button></div>
+<div class="world-touch"><button data-walk="up" aria-label="上へ歩く">↑</button><div><button data-walk="left" aria-label="左へ歩く">←</button><button data-walk="down" aria-label="下へ歩く">↓</button><button data-walk="right" aria-label="右へ歩く">→</button></div></div>
+</div><div class="world-footnote"><span>♨ 柳の町、九つの寄り道。</span><p>射的、湯めぐり、おみやげ探し。家族の旅に、決まった順路はありません。</p><small>城崎温泉をイメージした架空の町です。</small></div>
+</section><div id="back-to-town" class="back-to-town"><button id="leave-shop">← 温泉街へ戻る</button><span>からころ射的店 · 勝負は途中でも、また続きから。</span></div>
+<main>
+<section class="intro"><div><p class="eyebrow">湯あがりに、家族でひと勝負。</p><h1>狙うは、<span>今夜の思い出。</span></h1><p class="intro-description">浴衣でふらり、温泉街の射的屋へ。落とした景品は、あなたのおみやげ。</p></div><div class="stamp"><span>城崎温泉</span><b>射 的</b><small>湯めぐりの寄り道</small></div></section>
+<section class="game-layout" aria-label="射的ゲーム">
+<div class="game-column"><div class="game-topline"><div class="shop-name"><span class="red-dot"></span> からころ射的店 <span class="shop-tag">開店中</span></div><div id="round-label">第 1 回戦 <span>／ 1</span></div></div>
+<div class="game-scene" id="scene" tabindex="0" role="application" aria-label="射的場。マウスまたはタッチで景品を狙って撃つ。キーボードは矢印キーで移動、スペースで射撃。">
+<svg class="scenery" viewBox="0 0 1000 650" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#204c50"/><stop offset="1" stop-color="#8fa398"/></linearGradient><linearGradient id="wood" x2="0" y2="1"><stop stop-color="#bd8c58"/><stop offset="1" stop-color="#775037"/></linearGradient><linearGradient id="wall" x2="0" y2="1"><stop stop-color="#483d32"/><stop offset="1" stop-color="#6c5040"/></linearGradient><radialGradient id="glow"><stop stop-color="#ffd88c" stop-opacity=".45"/><stop offset="1" stop-color="#ffc578" stop-opacity="0"/></radialGradient><pattern id="slats" width="34" height="200" patternUnits="userSpaceOnUse"><rect width="34" height="200" fill="#283e3a"/><path d="M4 0V200" stroke="#52645a" stroke-width="4"/></pattern><pattern id="grain" width="150" height="25" patternUnits="userSpaceOnUse"><path d="M0 10Q50 0 150 15M25 22Q60 15 130 22" fill="none" stroke="#412b20" stroke-opacity=".16"/></pattern></defs>
+<rect width="1000" height="650" fill="url(#sky)"/><circle cx="838" cy="85" r="26" fill="#eee3ba" opacity=".8"/><path d="M0 154Q70 110 145 157T310 128T500 161T740 130T1000 158V300H0" fill="#4e7166"/>
+<path d="M0 235L80 172 174 225V510H0M1000 210L920 158 820 222V510H1000" fill="#b6aa8b"/><path d="M0 244L80 194 174 245M820 240L920 182 1000 232" stroke="#293d39" stroke-width="19" fill="none"/>
+<path d="M0 325H168V480H0M834 300H1000V490H834" fill="url(#slats)"/><path d="M0 500Q500 400 1000 500V650H0" fill="#9d9c83"/><path d="M0 568Q500 465 1000 568M70 650Q500 500 950 650" fill="none" stroke="#c3bba1" stroke-width="4"/>
+<g fill="none" stroke="#304c40" stroke-width="8"><path d="M951 0Q890 133 960 420M947 85Q880 95 841 155M939 150Q991 158 1010 205"/></g><g fill="#58745a"><ellipse cx="893" cy="100" rx="54" ry="17" transform="rotate(-30 893 100)"/><ellipse cx="970" cy="170" rx="49" ry="18" transform="rotate(28 970 170)"/><ellipse cx="854" cy="150" rx="36" ry="12" transform="rotate(-25 854 150)"/></g>
+<rect x="127" y="109" width="746" height="459" rx="3" fill="#45342b"/><rect x="153" y="128" width="694" height="413" fill="url(#wall)"/><rect x="153" y="130" width="694" height="406" fill="url(#grain)"/>
+<path d="M116 110L148 64H853L886 110Z" fill="#30423a"/><path d="M113 107H887" stroke="#b5986a" stroke-width="9"/>
+<rect x="131" y="111" width="738" height="26" fill="#aa784b"/><rect x="142" y="139" width="716" height="93" fill="#b3493c"/><path d="M142 232H858M285 141V232M428 141V232M571 141V232M714 141V232" stroke="#e3b18a" stroke-opacity=".35" stroke-width="2"/><g fill="#fff0cc" font-family="serif" font-size="39" text-anchor="middle"><text x="216" y="198">か</text><text x="358" y="198">ら</text><text x="500" y="198">こ</text><text x="642" y="198">ろ</text><text x="786" y="198">射的</text></g>
+<rect x="145" y="240" width="710" height="9" fill="#dcab69"/><g fill="url(#wood)" stroke="#593b29" stroke-width="2"><rect x="148" y="331" width="704" height="14"/><rect x="148" y="429" width="704" height="14"/><rect x="148" y="527" width="704" height="19"/></g><g stroke="#cf9b60" stroke-width="4"><path d="M160 345H840M160 443H840M160 545H840"/></g>
+<rect x="127" y="134" width="22" height="440" fill="url(#wood)"/><rect x="851" y="134" width="22" height="440" fill="url(#wood)"/>
+<circle cx="102" cy="193" r="83" fill="url(#glow)"/><circle cx="897" cy="193" r="83" fill="url(#glow)"/>
+<g fill="#efcc87" stroke="#9f6a40" stroke-width="2"><path d="M80 143Q63 186 80 225H119Q136 185 119 143Z"/><path d="M881 143Q864 186 881 225H920Q937 185 920 143Z"/></g><g stroke="#c2965d" fill="none"><path d="M77 158H123M74 174H126M74 190H126M77 207H123M878 158H924M875 174H927M875 190H927M878 207H924"/></g><g fill="#793f2d" font-family="serif" font-size="19" text-anchor="middle"><text x="100" y="181">射</text><text x="100" y="204">的</text><text x="901" y="181">温</text><text x="901" y="204">泉</text></g><path d="M100 110V141M901 111V141" stroke="#302d24" stroke-width="3"/>
+<path d="M91 574L907 574 962 650H36Z" fill="#aa7e4d"/><path d="M91 574H907" stroke="#d1a36a" stroke-width="10"/><path d="M60 614H940" stroke="#775137" stroke-width="3"/><path d="M130 583L108 650M870 583L892 650M330 583L318 650M670 583L682 650" stroke="#825b3c" stroke-width="2"/>
+<g transform="translate(762 573) rotate(-6)"><rect width="95" height="43" rx="3" fill="#eee1bb"/><text x="47" y="19" text-anchor="middle" fill="#7a4a32" font-size="11" font-family="serif">落とした景品は</text><text x="47" y="34" text-anchor="middle" fill="#7a4a32" font-size="13" font-family="serif">お持ち帰り！</text></g>
+</svg>
+<div class="ambient-label"><span></span> 城崎温泉、夕暮れどき。</div><div id="targets"></div><div id="crosshair" class="crosshair"><i></i></div><div class="shot-flash" id="flash"></div><div class="toast" id="toast" aria-live="polite"></div>
+<div class="rifle" id="rifle"><svg viewBox="0 0 220 180" aria-hidden="true"><path d="M103 0H117L121 109H99Z" fill="#323c39" stroke="#182a27" stroke-width="3"/><path d="M106 7H114V97H106" fill="#74817a"/><path d="M92 96Q110 87 128 96L139 170Q110 184 81 170Z" fill="#9c6036" stroke="#543b2c" stroke-width="4"/><path d="M102 106L98 165" stroke="#c08b51" stroke-width="5"/><path d="M122 116Q147 124 132 144" fill="none" stroke="#34433a" stroke-width="6"/></svg></div>
+<div class="scene-hint" id="scene-hint">景品をねらって、クリックで発射</div>
+</div>
+<div class="turn-bar"><div class="current-player"><span id="turn-avatar"></span><div><small>ただいまの挑戦者</small><strong id="turn-name">お父さん <span>の番</span></strong></div></div><div class="ammo"><span>のこりの弾</span><div id="bullets"></div><b id="ammo-number">5 / 5</b></div><div class="turn-total"><small>この人のおみやげ</small><strong id="turn-score">¥0</strong></div></div>
+<div id="target-info" class="target-info" aria-live="polite"></div><div class="tip-line"><span>◎</span><p>狙いをさだめて、ひと呼吸。<b>大きさ・動き・耐久を見比べて。金の急所は2ダメージ。</b></p><span class="keyboard-tip">矢印キー ＋ Space でも遊べます</span></div>
+</div>
+<aside class="sidebar"><section class="score-card"><div class="section-title"><h2>家族のおみやげ帳</h2><span id="participant-count">5人で勝負</span></div><p class="section-caption">いちばんのおみやげ上手は、だあれ。</p><div id="roster"></div><button class="settings-link" id="settings">参加する家族・回戦を変更 <span>↗</span></button></section><section class="bag-card"><div class="section-title"><h2>持ち帰った景品</h2><span id="bag-count">0 個</span></div><div id="bag" class="bag"><span class="bag-empty-icon">♧</span><p>最初のおみやげは、何になる？</p><small>落とした景品がここに並びます</small></div></section><div class="postcard"><span>♨</span><p>勝っても、負けても。<br>湯あがりの思い出は、みんなのもの。</p></div></aside>
+</section>
+<section class="prize-guide"><div><p class="eyebrow">本日の品ぞろえ</p><h2>どれを、連れて帰ろう。</h2></div><div class="prize-examples" id="prize-examples"></div><span class="guide-note">※ ゲーム内の参考価格です</span></section>
+</main><footer><span>♨ 城崎ゆかた射的</span><p>カラン、コロン。いい夜の、いい勝負。</p><small>城崎温泉をイメージしたフィクションの射的屋です。</small></footer>
+<dialog id="modal"><div id="modal-content"></div></dialog><script src="world-rules.js"></script><script src="rules.js"></script><script src="game.js"></script><script src="world.js"></script></body></html>

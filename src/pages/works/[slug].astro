@@ -1,0 +1,327 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { render } from 'astro:content';
+import { getImage, Image } from 'astro:assets';
+import Mat from '../../layouts/Mat.astro';
+import DemoStage from '../../components/DemoStage.astro';
+import { KINDS, SITE } from '../../site.config';
+import { getWorks, url, ym } from '../../lib/works';
+
+export const getStaticPaths = (async () => {
+  const works = await getWorks();
+  return works.map((work, i) => ({
+    params: { slug: work.id },
+    props: { work, newer: works[i - 1], older: works[i + 1] },
+  }));
+}) satisfies GetStaticPaths;
+
+const { work, newer, older } = Astro.props;
+const d = work.data;
+const { Content } = await render(work);
+const og = await getImage({ src: d.cover, width: 1200, format: 'jpg' });
+---
+
+<Mat title={d.title} description={d.summary} image={og.src}>
+  <header>
+    <a class="back" href={url(`#${work.id}`)}>← {SITE.name}にもどる</a>
+    <h1>{d.title}</h1>
+    <p>{d.summary}</p>
+  </header>
+
+  <main id="main">
+    <div class="stage">
+      <div style={`view-transition-name: print-${work.id}`}>
+        {
+          d.demo ? (
+            <DemoStage
+              title={d.title}
+              src={url(d.demo.path)}
+              frame={d.demo.frame}
+              phoneWidth={d.demo.phoneWidth}
+              poster={d.cover}
+              posterAlt={d.coverAlt}
+              note={d.demo.note}
+            />
+          ) : (
+            <Image
+              src={d.cover}
+              alt={d.coverAlt}
+              widths={[480, 800, 1200, 1600]}
+              sizes="(min-width: 1080px) 1040px, 92vw"
+              loading="eager"
+            />
+          )
+        }
+      </div>
+      {!d.demo && <p class="still">この作品はここでは動きません。画面の写真を置いています。</p>}
+    </div>
+
+    <div class="sheet">
+      <article class="paper prose">
+        <Content />
+      </article>
+      <aside class="paper" aria-label="作品の情報">
+        <dl>
+          <div>
+            <dt>作った月</dt>
+            <dd class="when">{ym(d.date)}</dd>
+          </div>
+          <div>
+            <dt>種類</dt>
+            <dd>{KINDS[d.kind].note}</dd>
+          </div>
+          {
+            d.ai.length > 0 && (
+              <div>
+                <dt>いっしょに作ったAI</dt>
+                {d.ai.map((a) => (
+                  <dd>
+                    {a.name}
+                    {a.role && <small>{a.role}</small>}
+                  </dd>
+                ))}
+              </div>
+            )
+          }
+          {
+            d.stack.length > 0 && (
+              <div>
+                <dt>技術</dt>
+                <dd>{d.stack.join('、')}</dd>
+              </div>
+            )
+          }
+          {
+            d.links.length > 0 && (
+              <div>
+                <dt>リンク</dt>
+                {d.links.map((l) => (
+                  <dd>
+                    <a href={l.url}>{l.label}</a>
+                  </dd>
+                ))}
+              </div>
+            )
+          }
+        </dl>
+      </aside>
+    </div>
+
+    {
+      d.shots.length > 0 && (
+        <section aria-labelledby="shots">
+          <h2 id="shots">画面</h2>
+          <ul class="shots">
+            {d.shots.map((s) => (
+              <li class:list={{ tall: s.src.height > s.src.width }}>
+                <figure class="paper">
+                  <Image
+                    src={s.src}
+                    alt={s.alt}
+                    widths={[360, 640, 960, 1280]}
+                    sizes="(min-width: 1080px) 630px, 92vw"
+                  />
+                  {s.caption && <figcaption>{s.caption}</figcaption>}
+                </figure>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    <nav class="next" aria-label="ほかの作品">
+      {newer && <a href={url(`works/${newer.id}/`)}><small>新しい作品</small><span>← {newer.data.title}</span></a>}
+      {older && <a class="older" href={url(`works/${older.id}/`)}><small>前の作品</small><span>{older.data.title} →</span></a>}
+    </nav>
+  </main>
+</Mat>
+
+<style>
+  header {
+    display: grid;
+    gap: 12px;
+    padding: calc(var(--u) * 1) var(--u) calc(var(--u) * 2);
+  }
+
+  .back {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: calc(var(--u) * 1);
+    font-size: 0.9375rem;
+  }
+
+  h1 {
+    font-size: clamp(2.25rem, 6.4cqi, 4.75rem);
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  header p {
+    max-width: 36em;
+  }
+
+  .still {
+    padding: 12px var(--u) 0;
+    font-size: 0.875rem;
+    color: var(--mat-soft);
+  }
+
+  .sheet {
+    display: grid;
+    align-items: start;
+    gap: var(--u);
+    margin-top: calc(var(--u) * 2);
+  }
+
+  .prose,
+  aside {
+    padding: clamp(20px, 3cqi, 40px);
+  }
+
+  .prose {
+    line-height: 1.95;
+  }
+
+  .prose :global(> * + *) {
+    margin-top: 1em;
+  }
+
+  .prose :global(h2) {
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
+
+  .prose :global(* + h2) {
+    margin-top: 2em;
+  }
+
+  .prose :global(p),
+  .prose :global(ul),
+  .prose :global(ol) {
+    max-width: 38em;
+  }
+
+  .prose :global(li) {
+    padding-left: 1.1em;
+    text-indent: -1.1em;
+  }
+
+  .prose :global(li)::before {
+    content: '・';
+    display: inline-block;
+    width: 1.1em;
+    text-indent: 0;
+  }
+
+  dl {
+    display: grid;
+    gap: 18px;
+  }
+
+  dt {
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+  }
+
+  dd {
+    font-weight: 700;
+    line-height: 1.6;
+  }
+
+  dd small {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  .when {
+    font: 600 1.5rem/1.3 var(--scale);
+  }
+
+  section {
+    padding-top: calc(var(--u) * 2);
+  }
+
+  section h2 {
+    padding: 0 var(--u) calc(var(--u) * 0.5);
+    font-size: 1.25rem;
+  }
+
+  .shots {
+    display: grid;
+    align-items: start;
+    gap: var(--u);
+  }
+
+  figure {
+    padding: 8px;
+  }
+
+  figure :global(img) {
+    width: 100%;
+  }
+
+  figcaption {
+    padding: 10px 6px 4px;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+  }
+
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--u);
+    padding: calc(var(--u) * 3) var(--u) 0;
+    font-weight: 700;
+  }
+
+  .next a {
+    text-decoration: none;
+  }
+
+  .next span {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+
+  .next small {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--mat-soft);
+  }
+
+  .older {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  @container desk (min-width: 640px) {
+    .shots {
+      grid-template-columns: repeat(2, calc(var(--u) * 15));
+    }
+  }
+
+  @container desk (min-width: 1000px) {
+    .sheet {
+      grid-template-columns: calc(var(--u) * 31) calc(var(--u) * 15);
+    }
+
+    .shots {
+      grid-template-columns: repeat(12, calc(var(--u) * 3));
+    }
+
+    .shots li {
+      grid-column: span 6;
+    }
+
+    .shots .tall {
+      grid-column: span 3;
+    }
+  }
+</style>

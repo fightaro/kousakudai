@@ -1,0 +1,189 @@
+---
+import { Image } from 'astro:assets';
+import { KINDS } from '../site.config';
+import { url, ym, type Work } from '../lib/works';
+
+interface Props {
+  work: Work;
+  /** 大きい札を右に寄せる */
+  flip?: boolean;
+  eager?: boolean;
+}
+
+const { work, flip = false, eager = false } = Astro.props;
+const { title, summary, kind, date, cover, coverAlt, demo, featured, draft, ai } = work.data;
+---
+
+<li id={work.id} class:list={['card', { featured, flip }]} data-kind={kind} data-demo={demo ? '' : undefined}>
+  <a class="paper" href={url(`works/${work.id}/`)}>
+    <span class="print">
+      <Image
+        src={cover}
+        alt={coverAlt}
+        widths={featured ? [480, 800, 1200, 1600] : [360, 560, 800, 1200]}
+        sizes={featured ? '(min-width: 1080px) 590px, (min-width: 720px) 60vw, 92vw' : '(min-width: 1080px) 420px, (min-width: 720px) 46vw, 92vw'}
+        loading={eager ? 'eager' : 'lazy'}
+        style={`view-transition-name: print-${work.id}`}
+      />
+    </span>
+    <span class="words">
+      <h2>{title}</h2>
+      <span class="summary">{summary}</span>
+      {featured && ai.length > 0 && <span class="ai">{ai.map((a) => a.name).join('、')}と制作</span>}
+      <span class="meta">
+        <span class="when">{ym(date)}</span>
+        <span>{KINDS[kind].label}</span>
+        {demo && <span class="chip">ここで動く</span>}
+        {draft && <span class="draft">下書き</span>}
+      </span>
+    </span>
+  </a>
+</li>
+
+<style>
+  .card {
+    display: grid;
+    min-width: 0;
+    scroll-margin-top: calc(var(--u) * 2);
+  }
+
+  .card[hidden] {
+    display: none;
+  }
+
+  .paper {
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    text-decoration: none;
+    transition:
+      transform 0.18s ease-out,
+      box-shadow 0.18s ease-out;
+  }
+
+  .paper:hover,
+  .paper:focus-visible {
+    transform: translateY(-5px);
+    box-shadow:
+      0 2px 2px rgb(4 30 24 / 0.2),
+      0 18px 30px rgb(4 30 24 / 0.38);
+  }
+
+  .card:target .paper {
+    outline: 3px solid var(--blade);
+    outline-offset: 3px;
+  }
+
+  .print {
+    display: block;
+    flex: 0 0 auto;
+    overflow: hidden;
+    background: var(--paper-2);
+  }
+
+  .print :global(img) {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+
+  .words {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 8px 8px;
+  }
+
+  h2 {
+    font-size: 1.1875rem;
+    font-weight: 700;
+  }
+
+  .summary {
+    font-size: 0.875rem;
+    line-height: 1.65;
+    color: var(--ink-soft);
+    word-break: auto-phrase;
+    text-wrap: pretty;
+  }
+
+  .ai {
+    display: none;
+    font-size: 0.875rem;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  .when {
+    font: 600 1rem/1.4 var(--scale);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chip,
+  .draft {
+    margin-left: auto;
+  }
+
+  .draft {
+    padding: 0 0.5em;
+    border: 1px dashed currentcolor;
+  }
+
+  @container desk (min-width: 640px) {
+    .featured {
+      grid-column: 1 / -1;
+    }
+
+    .featured .paper {
+      flex-direction: row;
+    }
+
+    .featured .print {
+      flex: 0 0 66%;
+    }
+
+    .featured .print :global(img) {
+      height: 100%;
+      min-height: calc(var(--u) * 13);
+    }
+
+    .featured .words {
+      gap: 12px;
+      padding: 12px 12px 8px 20px;
+    }
+
+    .featured h2 {
+      font-size: clamp(1.5rem, 2.4cqi, 1.875rem);
+      font-weight: 800;
+    }
+
+    .featured .ai {
+      display: block;
+    }
+
+    .featured .summary {
+      font-size: 0.9375rem;
+      line-height: 1.8;
+    }
+  }
+
+  @container desk (min-width: 1000px) {
+    .featured {
+      grid-column: 1 / span 2;
+    }
+
+    .featured.flip {
+      grid-column: 2 / span 2;
+    }
+  }
+</style>
